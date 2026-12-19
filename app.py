@@ -1,7 +1,8 @@
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, ImageDraw, ImageFont
-import subprocess, requests, os, uuid, textwrap, traceback
+from bidi.algorithm import get_display
+import subprocess, requests, os, uuid, textwrap, traceback, re
 
 app = FastAPI()
 
@@ -9,27 +10,31 @@ app = FastAPI()
 def health():
     return {"status": "ok"}
 
+def clean_hebrew(text):
+    return re.sub(r'[^\u0590-\u05FFa-zA-Z0-9\s.,!?\'"\-:;()]', '', text).strip()
+
 def add_hebrew_caption(img_path, text, out_path):
     img = Image.open(img_path).convert("RGBA").resize((720, 1280))
     txt_layer = Image.new("RGBA", img.size, (255, 255, 255, 0))
     draw = ImageDraw.Draw(txt_layer)
     try:
-        font = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansHebrew-Bold.ttf", 46)
+        font = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansHebrew-Bold.ttf", 48)
     except:
         font = ImageFont.load_default()
-    lines = textwrap.wrap(text, width=22)
-    y_text = 940
+    clean_txt = clean_hebrew(text)
+    lines = textwrap.wrap(clean_txt, width=22)
+    y_text = 920
     for line in lines:
-        bidi_line = line[::-1]
+        bidi_line = get_display(line)
         bbox = draw.textbbox((0, 0), bidi_line, font=font)
         w = bbox[2] - bbox[0]
         x_text = (720 - w) / 2
-        for dx in [-3, 0, 3]:
-            for dy in [-3, 0, 3]:
+        for dx in [-4, 0, 4]:
+            for dy in [-4, 0, 4]:
                 draw.text((x_text + dx, y_text + dy), bidi_line, font=font, fill=(0, 0, 0, 255))
         draw.text((x_text, y_text), bidi_line, font=font, fill=(255, 255, 255, 255))
-        y_text += 58
-    Image.alpha_composite(img, txt_layer).convert("RGB").save(out_path, "JPEG", quality=90)
+        y_text += 62
+    Image.alpha_composite(img, txt_layer).convert("RGB").save(out_path, "JPEG", quality=92)
 
 @app.post("/render")
 async def render_video(
@@ -50,7 +55,7 @@ async def render_video(
         with open(audio_path, "wb") as f:
             f.write(await audio.read())
 
-        headers = {"User-Agent": "Mozilla/5.0"}
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
         imgs = [img1, img2, img3, img4]
         hebs = [heb1, heb2, heb3, heb4]
         img_paths = []
@@ -58,14 +63,14 @@ async def render_video(
             raw_p = f"{job}/raw_{i}.jpg"
             cap_p = f"{job}/img_{i}.jpg"
             try:
-                r = requests.get(url, headers=headers, timeout=45)
+                r = requests.get(url, headers=headers, timeout=60)
                 r.raise_for_status()
                 with open(raw_p, "wb") as f:
                     f.write(r.content)
                 Image.open(raw_p).verify()
             except Exception:
                 fb_url = "https://picsum.photos" + "/720/1280"
-                fb = requests.get(fb_url, params={"random": i + 10}, timeout=20)
+                fb = requests.get(fb_url, params={"random": i + 20}, timeout=20)
                 with open(raw_p, "wb") as f:
                     f.write(fb.content)
             add_hebrew_caption(raw_p, hebs[i], cap_p)
