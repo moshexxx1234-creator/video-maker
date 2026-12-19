@@ -64,7 +64,8 @@ async def render_video(
                     f.write(r.content)
                 Image.open(raw_p).verify()
             except Exception:
-                fb = requests.get(f"https://picsum.photos{i+10}", timeout=20)
+                fb_url = "https://picsum.photos" + "/720/1280"
+                fb = requests.get(fb_url, params={"random": i + 10}, timeout=20)
                 with open(raw_p, "wb") as f:
                     f.write(fb.content)
             add_hebrew_caption(raw_p, hebs[i], cap_p)
